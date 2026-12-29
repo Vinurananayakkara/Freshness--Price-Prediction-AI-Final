@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import Logo from "../components/Logo.jsx";
 import PasswordField from "../components/PasswordField.jsx";
@@ -7,6 +7,7 @@ import PasswordField from "../components/PasswordField.jsx";
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -14,7 +15,7 @@ export default function Login() {
 
   async function handleSubmit(e) {
     e.preventDefault(); setError(""); setSubmitting(true);
-    try { await login(email, password); navigate("/dashboard"); }
+    try { await login(email, password); navigate(location.state?.from?.pathname || "/dashboard", { replace: true }); }
     catch (err) { setError(err.message || "Login failed."); }
     finally { setSubmitting(false); }
   }

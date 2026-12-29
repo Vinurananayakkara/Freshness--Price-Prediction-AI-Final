@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
@@ -17,77 +17,32 @@ import Profile from "./pages/Profile.jsx";
 import AffordableProducts from "./pages/AffordableProducts.jsx";
 
 export default function App() {
+  const location = useLocation();
+  const isLanding = location.pathname === "/" || location.pathname === "/welcome";
   return (
     <div className="min-h-screen w-full min-w-0 overflow-x-clip">
-      <Navbar />
+      {!isLanding && <Navbar />}
       <Routes>
+        <Route path="/" element={<Welcome />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/verify-reset-otp" element={<VerifyResetOTP />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
-        <Route
-          path="/verify-reset-otp"
-          element={<VerifyResetOTP />}
-        />
+        {/* Public entry point: visitors can explore the dashboard without an account. */}
+        <Route path="/dashboard" element={<Dashboard />} />
 
-        <Route
-          path="/reset-password"
-          element={<ResetPassword />}
-        />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/price-prediction"
-          element={
-            <ProtectedRoute>
-              <PricePrediction />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/freshness-check"
-          element={
-            <ProtectedRoute>
-              <FreshnessCheck />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/inspector-desk"
-          element={
-            <ProtectedRoute>
-              <InspectorDesk />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <Profile />
-            </ProtectedRoute>
-          }
-        />
+        {/* AI workflows and personal tools require authentication. */}
+        <Route path="/price-prediction" element={<ProtectedRoute><PricePrediction /></ProtectedRoute>} />
+        <Route path="/freshness-check" element={<ProtectedRoute><FreshnessCheck /></ProtectedRoute>} />
+        <Route path="/inspector-desk" element={<ProtectedRoute><InspectorDesk /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/affordable-products" element={<ProtectedRoute><AffordableProducts /></ProtectedRoute>} />
 
-        <Route
-          path="/affordable-products"
-          element={
-            <ProtectedRoute>
-              <AffordableProducts />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );

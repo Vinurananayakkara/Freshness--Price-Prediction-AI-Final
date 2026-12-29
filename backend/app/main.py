@@ -15,6 +15,7 @@ from app.api.recommendations import router as recommendations_router
 
 from app.utils.district_data import DISTRICT_NAMES
 # Create the users table on startup if it doesn't exist yet.
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(

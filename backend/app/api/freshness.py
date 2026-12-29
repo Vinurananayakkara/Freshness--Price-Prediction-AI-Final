@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from sqlalchemy.orm import Session
 from PIL import Image, UnidentifiedImageError
 
 from app.api.auth import get_current_user
-from app.db.models import User
+from app.db.database import get_db
+from app.db.models import User, InspectionHistory
 from app.schemas.freshness_schema import FreshnessResponse
 from app.services.freshness_service import predict_freshness
 from app.services.image_validator import validate_produce_image
@@ -25,6 +27,7 @@ def _freshness_score(prediction: str, confidence: float) -> float:
 async def predict(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     # 1. Check that the uploaded file is an image
     if (
@@ -70,5 +73,25 @@ async def predict(
         result["prediction"],
         result["confidence"],
     )
+
+    history = InspectionHistory(
+        user_id=current_user.id,
+        item=str(result["item"]),
+        prediction=str(result["prediction"]),
+        confidence=float(result["confidence"]),
+        freshness_score=float(result["freshness_score"]),
+        district=current_user.district,
+        price_available=False,
+        varieties=[],
+    )
+    try:
+        db.add(history)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Prediction completed, but saving inspection history failed.",
+        )
 
     return result

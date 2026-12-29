@@ -14,10 +14,12 @@ with an explanatory note instead of running the price model at all.
 from typing import Optional, List
 
 from fastapi import APIRouter, Depends, Form, UploadFile, File, HTTPException
+from sqlalchemy.orm import Session
 from PIL import Image, UnidentifiedImageError
 
 from app.api.auth import get_current_user
-from app.db.models import User
+from app.db.database import get_db
+from app.db.models import User, InspectionHistory
 from app.schemas.hybrid_schema import HybridResponse
 from app.services.freshness_service import predict_freshness
 from app.services.image_validator import validate_produce_image
@@ -33,6 +35,34 @@ def _compute_freshness_score(prediction: str, confidence: float) -> float:
     return round((1.0 - confidence) * 100, 1)
 
 
+
+
+def _save_hybrid_history(db: Session, user: User, result: HybridResponse):
+    record = InspectionHistory(
+        user_id=user.id,
+        item=str(result.item),
+        prediction=str(result.prediction),
+        confidence=float(result.confidence),
+        freshness_score=float(result.freshness_score),
+        district=result.district,
+        region_type=result.region_type,
+        distance_from_dambulla=result.distance_from_dambulla,
+        wholesale_price=result.wholesale_price,
+        market_price=result.market_price,
+        price_available=bool(result.price_available),
+        varieties=result.varieties or [],
+        note=result.note,
+    )
+    try:
+        db.add(record)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Inspection completed, but saving inspection history failed.",
+        )
+
 @router.post("/predict-hybrid", response_model=HybridResponse)
 async def predict_hybrid(
     file: UploadFile = File(...),
@@ -43,6 +73,7 @@ async def predict_hybrid(
     middleman_count: Optional[int] = Form(default=2),
     transport_cost: Optional[float] = Form(default=500.0),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     # --- Validate and open image ---
     if file.content_type is None or not file.content_type.startswith("image/"):
@@ -82,7 +113,7 @@ async def predict_hybrid(
 
     # --- Rotten produce isn't priced. Skip the price model entirely. ---
     if prediction == "Rotten":
-        return HybridResponse(
+        response = HybridResponse(
             item=freshness_result["item"],
             prediction=prediction,
             confidence=round(confidence, 4),
@@ -96,12 +127,14 @@ async def predict_hybrid(
             price_available=False,
             note="This item was identified as rotten; pricing isn't estimated for spoiled produce.",
         )
+        _save_hybrid_history(db, current_user, response)
+        return response
 
     # --- Resolve freshness item -> price model item ---
     price_item = resolve_item_for_price_model(freshness_result["item"])
 
     if price_item is None:
-        return HybridResponse(
+        response = HybridResponse(
             item=freshness_result["item"],
             prediction=prediction,
             confidence=round(confidence, 4),
@@ -118,6 +151,8 @@ async def predict_hybrid(
                 "has no pricing data for this item."
             ),
         )
+        _save_hybrid_history(db, current_user, response)
+        return response
 
     # --- Run price model(s) ---
     def _val(val, default, caster=str):
@@ -146,7 +181,7 @@ async def predict_hybrid(
         transport_cost=clean_transport,
     )
 
-    return HybridResponse(
+    response = HybridResponse(
         item=freshness_result["item"],
         prediction=prediction,
         confidence=round(confidence, 4),
@@ -159,6 +194,8 @@ async def predict_hybrid(
         varieties=price_result["varieties"],
         price_available=True,
     )
+    _save_hybrid_history(db, current_user, response)
+    return response
 
 
 
